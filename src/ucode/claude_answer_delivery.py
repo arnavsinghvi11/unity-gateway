@@ -280,6 +280,54 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _delivered_selection(
+    events: list[dict], session_id: object, last_root_index: int | None
+) -> tuple[object | None, int | None, str | None, int]:
+    """Find the most recent root text that ended its turn with a valid selection.
+
+    A delivered answer stays final: turns after the delivery that contain no
+    new selection (typically notification wakes from background children that
+    complete after composition) must not replace it. The delivery is only
+    trusted when the same text terminated its turn as the root result.
+    """
+    if last_root_index is None:
+        return None, None, None, 0
+    for index in reversed(range(last_root_index)):
+        event = events[index]
+        if not _is_root(event, session_id):
+            continue
+        text = _text(event)
+        if text is None:
+            continue
+        selection, _ = parse_selection(text)
+        if selection is None:
+            continue
+        delivered = next(
+            (
+                later
+                for later in events[index + 1 :]
+                if later.get("type") == "result"
+                and later.get("session_id") == session_id
+                and later.get("parent_tool_use_id") is None
+                and isinstance(later.get("result"), str)
+            ),
+            None,
+        )
+        if delivered is None or delivered.get("result") != text:
+            continue
+        return (
+            selection,
+            index,
+            text,
+            sum(
+                1
+                for later in events[index + 1 :]
+                if _is_root(later, session_id) and _text(later) is not None
+            ),
+        )
+    return None, None, None, 0
+
+
 def _resolve_selection(selection: Any, events: list[dict], session_id: str) -> tuple[str, dict]:
     calls = {
         block["id"]: block
@@ -396,17 +444,37 @@ def deliver_events(stdout: str) -> tuple[list[dict], list[dict], bool]:
         selection, error = parse_selection(root_text if root_text is not None else final_text)
         if selection is None and error is None:
             selection, error = parse_selection(final_text)
+        post_delivery_turns = 0
         if error is not None:
             raise ValueError(error)
         if selection is None:
-            return events, [], False
+            # A delivered answer stays final: a later turn without a new
+            # selection (typically a notification wake from a background
+            # child) must not replace the delivered answer.
+            selection, root_index, root_text, post_delivery_turns = _delivered_selection(
+                events, session_id, root_index
+            )
+            if selection is None:
+                return events, [], False
         if not isinstance(session_id, str) or not session_id:
             raise ValueError("parent terminal result has no session_id")
-        if root_index is None or root_index >= result_index or root_text != final_text:
+        if root_index is None or root_index >= result_index:
+            raise ValueError("parent answer selection is not part of a terminal parent turn")
+        if not post_delivery_turns and root_text != final_text:
             raise ValueError(
                 "parent answer selection does not match the latest root text and terminal result"
             )
-        answer, receipt = _resolve_selection(selection, events[:root_index], session_id)
+        try:
+            answer, receipt = _resolve_selection(selection, events[:root_index], session_id)
+        except ValueError:
+            if post_delivery_turns:
+                # The delivered selection cannot be reconstructed from the
+                # transcript; keep the native final answer rather than
+                # voiding the completed run.
+                return events, [], False
+            raise
+        if post_delivery_turns:
+            receipt["post_delivery_turns"] = post_delivery_turns
     except ValueError as exc:
         error = str(exc)
         answer, receipt = None, {"status": "rejected", "reason": error}

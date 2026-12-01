@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.5.0"
+  version: "1.5.1"
 
 ---
 
@@ -151,7 +151,10 @@ coordinate any wrapping execution limit with it.
 Use actual returned child IDs; do not fabricate IDs or start duplicate waits.
 Empty timeouts alone do not justify status queries or new investigation. Preserve
 independent work, acceptance checks, required updates, and immediate blocker
-handling; elapsed time alone does not prove a stall.
+handling; elapsed time alone does not prove a stall. Never launch a child with a
+placeholder, empty, or no-op task (for example a `noop` or `placeholder` prompt)
+or to keep a notification pending; every child must own a real part of the
+caller's request.
 
 Continue substantive corrections with the same available owner. Name the missing
 decision, evidence to check, and stop condition; batch independent questions.
@@ -228,7 +231,11 @@ an already acceptable answer. All required verification remains your job.
 If changes inside an answer or further integration are necessary, compose a
 normal final answer. Keep every available tool and skill usable; this delivery
 choice changes no permissions or delegation capabilities. Deliver the complete
-answer, or explicitly state completed coverage and material limitations. Account for every required
+answer, or explicitly state completed coverage and material limitations. A
+delivered selection is final: after returning `use_agent_answer` or
+`answer_parts`, start no new children or background work, and if a late
+notification arrives afterwards, do not replace or restate the delivered answer;
+it already reached the caller. Account for every required
 child; a launch or success-shaped summary alone is not completion. For empty or
 unrelated results, or an already-supplied task request, clarify once with the same
 child. Verify its evidence; if still unusable, report the unmet assignment without

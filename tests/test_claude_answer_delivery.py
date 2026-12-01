@@ -191,11 +191,62 @@ def test_resume_invalidates_old_answer_until_new_revision_completes(initial_stat
 
 
 def test_ordinary_final_answer_and_native_errors_are_preserved():
-    source = _transcript(final="ordinary answer")
-    events, receipts, failed = _deliver(_transcript() + source)
-    assert not failed and receipts == [] and events[-1] == source[-1]
+    events, receipts, failed = _deliver(_transcript(final="ordinary answer"))
+    assert not failed and receipts == [] and events[-1]["result"] == "ordinary answer"
     error = _event("result", is_error=True, errors=["API error"], result="")
     assert _deliver([error]) == ([error], [], True)
+
+
+def _wake_transcript(delivery, wake="The extra subagent has finished; nothing changes."):
+    """A delivered selection followed by a notification-wake turn."""
+    return [
+        *_child(),
+        _message("assistant", [{"type": "text", "text": delivery}]),
+        _event("result", result=delivery),
+        _message("assistant", [{"type": "text", "text": wake}]),
+        _event("result", result=wake),
+    ]
+
+
+def test_post_delivery_wake_turn_does_not_replace_delivered_answer():
+    delivery = json.dumps({"answer_parts": ["Done: ", {"use_agent_answer": "a"}]})
+    events, receipts, failed = _deliver(_wake_transcript(delivery))
+    assert not failed and events[-1]["result"] == "Done: answer a"
+    assert receipts[0]["status"] == "selected" and receipts[0]["post_delivery_turns"] == 1
+    assert events[4]["message"]["content"][0]["text"] == "Done: answer a"
+    assert events[6]["message"]["content"][0]["text"].startswith("The extra subagent")
+
+
+def test_delivered_use_agent_answer_survives_wake_turn():
+    events, receipts, failed = _deliver(_wake_transcript(_SELECTION))
+    assert not failed and events[-1]["result"] == "answer a"
+    assert receipts[0]["status"] == "selected" and receipts[0]["source_agent_id"] == "a"
+    assert receipts[0]["post_delivery_turns"] == 1
+
+
+def test_wake_turn_with_a_new_selection_redelivers():
+    revised = '{"use_agent_answer":"b"}'
+    source = _wake_transcript(_SELECTION)
+    source[:0] = _child("b", background=True)
+    source[-2] = _message("assistant", [{"type": "text", "text": revised}])
+    source[-1] = _event("result", result=revised)
+    events, receipts, failed = _deliver(source)
+    assert not failed and events[-1]["result"] == "answer b"
+    assert "post_delivery_turns" not in receipts[0]
+
+
+def test_unresolvable_post_delivery_selection_keeps_native_answer():
+    wake = "The report I sent earlier stands."
+    source = _wake_transcript('{"use_agent_answer":"missing"}', wake)
+    events, receipts, failed = _deliver(source)
+    assert not failed and receipts == [] and events[-1]["result"] == wake
+
+
+def test_envelope_that_did_not_end_its_turn_is_not_a_delivery():
+    source = _transcript(final="ordinary answer")
+    stray = _message("assistant", [{"type": "text", "text": _SELECTION}])
+    events, receipts, failed = _deliver([stray, _event("result", result="work in progress"), *source])
+    assert not failed and receipts == [] and events[-1]["result"] == "ordinary answer"
 
 
 @pytest.mark.parametrize("source", ["broken", "[]", '{"type":"assistant"}'])
