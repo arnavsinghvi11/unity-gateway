@@ -24,6 +24,14 @@ from ucode.smart_routing.hooks import sync_managed_hooks
 from ucode.smart_routing.session_env import effective_environment, session_env_path
 
 HOOK_MODULE = "ucode.smart_routing.orchestrator"
+# Claude Code (2.1.325) persists a UserPromptSubmit hook's additionalContext to
+# a tool-results file once it exceeds 10,000 characters, and the parent then
+# spends an extra Read round trip before it can act on the workflow. Emitting
+# the activation context as multiple hook outputs, each under that limit, keeps
+# the whole workflow inline.
+CLAUDE_HOOK_CONTEXT_INLINE_LIMIT = 10_000
+_INLINE_CONTEXT_MARGIN = 512
+_CONTINUATION_PREFIX = "Smart Router Orchestrator workflow (continued):\n\n"
 CLAUDE_AGENT_DESCRIPTION = """Launch a subagent to own a complete task under the active Smart Router Orchestrator workflow.
 
 When orchestration is on, delegate substantive investigation, implementation, debugging,
@@ -94,25 +102,96 @@ def add_claude_agents(plugin_dir: Path) -> None:
         shutil.copytree(skill_directory() / "agents", plugin_dir / "agents", dirs_exist_ok=True)
 
 
+def _split_inline_contexts(context: str) -> list[str]:
+    """Split a hook context so every emitted part stays below the inline limit.
+
+    Cuts fall on markdown heading boundaries so each part starts and ends at a
+    readable seam; continuation parts carry a short prefix so the parent can
+    stitch them together. Stripping the prefixes and concatenating the parts
+    reproduces ``context`` byte-for-byte.
+    """
+    budget = CLAUDE_HOOK_CONTEXT_INLINE_LIMIT - _INLINE_CONTEXT_MARGIN
+    parts: list[str] = []
+    start = 0
+    while start < len(context):
+        prefix = _CONTINUATION_PREFIX if parts else ""
+        end = min(start + budget - len(prefix), len(context))
+        if end < len(context):
+            cuts = [context.rfind(boundary, start + 1, end) for boundary in ("\n## ", "\n### ")]
+            cut = max(cuts)
+            if cut <= start:
+                cut = context.rfind("\n\n", start + 1, end)
+            if cut > start:
+                end = cut + 1
+        parts.append(prefix + context[start:end])
+        start = end
+    return parts
+
+
+def _claude_hook_contexts(delivery: str) -> list[str] | None:
+    """Compose the Claude activation context, split under the inline limit.
+
+    The Agent-tool delegation guidance stays in: production installs it as the
+    ``Agent`` tool description through the launch mod, but the benchmark
+    harness mounts the plugin without its TypeScript mods and without launch
+    options, so there the hook context is its only carrier.
+    """
+    directory = skill_directory()
+    try:
+        entrypoint = skills.skill_entrypoint(directory, AGENT_CLAUDE)
+        workflow = entrypoint.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    context = (
+        f"{delivery}\n\n"
+        "Smart Router Orchestrator is on for this session. Apply the workflow below.\n"
+        f"Skill directory: {directory}\n"
+        "If the workflow is truncated and not already in context, read "
+        f"{entrypoint.name} in that directory before proceeding.\n\n"
+        f"{CLAUDE_AGENT_DESCRIPTION}\n\n"
+        f"{workflow}"
+    )
+    return _split_inline_contexts(context)
+
+
+def _hook_part_count(agent: str) -> int:
+    if agent != AGENT_CLAUDE:
+        return 1
+    try:
+        # Size with the longest delivery variant; the session env is not
+        # readable at launch time, and both variants differ by ~220 chars.
+        contexts = _claude_hook_contexts(claude_answer_delivery.AVAILABLE_CONTEXT)
+    except Exception:
+        # A skill-read failure must not break the launch: register one hook and
+        # let the hook process itself fail soft, exactly as before.
+        return 1
+    return len(contexts) if contexts else 1
+
+
 def sync_hooks(doc: dict, *, agent: str) -> None:
     groups = {}
     if feature_enabled(agent=agent):
-        argv = [sys.executable, "-m", HOOK_MODULE, "--agent", agent]
-        hook = {
-            "type": "command",
-            "command": shlex.join(argv),
-            "timeout": 5,
-        }
-        if agent == AGENT_CODEX:
-            hook["command_windows"] = subprocess.list2cmdline(argv)
+        hooks = []
+        for part in range(1, _hook_part_count(agent) + 1):
+            argv = [sys.executable, "-m", HOOK_MODULE, "--agent", agent]
+            if part > 1:
+                argv += ["--part", str(part)]
+            hook = {
+                "type": "command",
+                "command": shlex.join(argv),
+                "timeout": 5,
+            }
+            if agent == AGENT_CODEX:
+                hook["command_windows"] = subprocess.list2cmdline(argv)
+            hooks.append(hook)
         groups = {
-            "UserPromptSubmit": [{"hooks": [hook]}],
-            "SessionStart": [{"matcher": "compact", "hooks": [hook]}],
+            "UserPromptSubmit": [{"hooks": hooks}],
+            "SessionStart": [{"matcher": "compact", "hooks": hooks}],
         }
     sync_managed_hooks(doc, HOOK_MODULE, groups)
 
 
-def hook_output(payload: object, *, agent: str) -> dict | None:
+def hook_output(payload: object, *, agent: str, part: int = 1) -> dict | None:
     if not isinstance(payload, dict) or payload.get("agent_id"):
         return None
     event = payload.get("hook_event_name")
@@ -120,22 +199,10 @@ def hook_output(payload: object, *, agent: str) -> dict | None:
         event == "SessionStart" and payload.get("source") == "compact"
     ):
         return None
+    if part < 1:
+        return None
     context = DISABLED_CONTEXT
     if enabled(agent=agent):
-        directory = skill_directory()
-        try:
-            entrypoint = skills.skill_entrypoint(directory, agent)
-            workflow = entrypoint.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return None
-        guidance = f"{CLAUDE_AGENT_DESCRIPTION}\n\n" if agent == AGENT_CLAUDE else ""
-        context = (
-            "Smart Router Orchestrator is on for this session. Apply the workflow below.\n"
-            f"Skill directory: {directory}\n"
-            "If the workflow is truncated and not already in context, read "
-            f"{entrypoint.name} in that directory before proceeding.\n\n"
-            f"{guidance}{workflow}"
-        )
         if agent == AGENT_CLAUDE:
             marker = session_env_path().parent / claude_answer_delivery.CAPABILITY_FILE
             delivery = (
@@ -143,19 +210,41 @@ def hook_output(payload: object, *, agent: str) -> dict | None:
                 if marker.is_file()
                 else claude_answer_delivery.UNAVAILABLE_CONTEXT
             )
-            context = f"{delivery}\n\n{context}"
+            contexts = _claude_hook_contexts(delivery)
+            if contexts is None or part > len(contexts):
+                return None
+            context = contexts[part - 1]
+        else:
+            if part > 1:
+                return None
+            directory = skill_directory()
+            try:
+                entrypoint = skills.skill_entrypoint(directory, agent)
+                workflow = entrypoint.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                return None
+            context = (
+                "Smart Router Orchestrator is on for this session. Apply the workflow below.\n"
+                f"Skill directory: {directory}\n"
+                "If the workflow is truncated and not already in context, read "
+                f"{entrypoint.name} in that directory before proceeding.\n\n"
+                f"{workflow}"
+            )
+    elif part > 1:
+        return None
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent", choices=(AGENT_CLAUDE, AGENT_CODEX), required=True)
+    parser.add_argument("--part", type=int, default=1)
     args = parser.parse_args()
     try:
         payload = json.load(sys.stdin)
     except (OSError, UnicodeError, ValueError):
         return
-    output = hook_output(payload, agent=args.agent)
+    output = hook_output(payload, agent=args.agent, part=args.part)
     if output is not None:
         print(json.dumps(output))
 
