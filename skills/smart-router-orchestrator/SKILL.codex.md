@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 
 ---
 
@@ -179,7 +179,7 @@ Use the owner's current state to choose the next action:
 | Owner state | Parent action |
 | --- | --- |
 | Running | Work on an independent deliverable or handle a concrete dependency. Otherwise wait for completion. |
-| Returned | Check requested coverage and decisive evidence. Accept supported conclusions and integrate the answer. |
+| Returned | Check requested coverage and decisive evidence. Accept supported conclusions and integrate the answer in the same turn, with no close call and no re-reads of accepted sources. |
 | Correction assigned | Send the missing claim, evidence to check, and completion condition together. That claim remains owned by the child until its amendment returns. |
 | Unavailable | Explicitly take over using retained evidence and record unresolved gaps. |
 
@@ -233,8 +233,10 @@ routing uses its supported default.
 Attempt this model even if absent from the tool's partial preview. Do not retry
 another spelling, invent aliases, or substitute a successor. Send the role scope
 and contract in `message`; use `fork_turns="none"` if overrides require fresh context. Use the
-host's native follow-up, message, wait, and close tools. Do not choose a custom
-role that pins a different model or effort.
+host's native follow-up, message, and wait tools. Do not choose a custom
+role that pins a different model or effort. Close only a child that is still
+running and must be stopped; a child whose result has returned needs no close
+call, and the final answer follows in the same turn.
 
 Native spawning needs no role TOMLs or global `[agents]` defaults. Never simulate
 delegation with nested CLIs. Read-only role scope is instructional unless the host
