@@ -188,14 +188,18 @@ def test_claude_orchestrator_brief_rules_survive_skill_edits():
     )
     instructions = " ".join(entrypoint.read_text(encoding="utf-8").split())
 
-    assert "as the caller asked them" in instructions
+    assert "as the caller asked them, as a numbered checklist" in instructions
     assert (
         "do not add per-item dimensions, checks, or documentation the caller did not request"
         in instructions
     )
+    assert "not found after" in instructions
+    assert "may stop only when every item has an entry" in instructions
     assert "never repeat a search or re-read a file already read for the same question" in (
         instructions
     )
-    assert "stop investigating and deliver" in instructions
     # The anti-thin guard must stay alongside the economy rule.
     assert "Requested inventories still require full coverage" in instructions
+    # The 1.6.0 early-stop sentence ended exploration before every requested
+    # item was covered; it must not return.
+    assert "stop investigating and deliver" not in instructions

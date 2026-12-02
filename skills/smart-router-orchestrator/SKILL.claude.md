@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.6.0"
+  version: "1.6.1"
 
 ---
 
@@ -95,14 +95,16 @@ return-to-named-owner boundary in every child brief; inherited policy text is
 insufficient. Include role constraints and these research rules so
 they survive routing.
 
-Restate the caller's requirements as the caller asked them; do not add per-item
-dimensions, checks, or documentation the caller did not request. Requested
-inventories still require full coverage. Carry this economy rule in every brief,
-worded for the owner: reuse evidence already in hand, and never repeat a search
-or re-read a file already read for the same question; open a new file or run a
-new search only when a specific unresolved requirement needs it; once every
-assigned requirement is supported by cited evidence, stop investigating and
-deliver.
+Restate the caller's requirements as the caller asked them, as a numbered
+checklist; do not add per-item dimensions, checks, or documentation the caller
+did not request. Requested inventories still require full coverage. The owner
+answers every checklist item explicitly with cited evidence, writing a concrete
+"not found after <scope searched>" for an item it could not locate instead of
+skipping it, and may stop only when every item has an entry. Carry this economy
+rule in every brief, worded for the owner: reuse evidence already in hand, and
+never repeat a search or re-read a file already read for the same question; open
+a new file or run a new search only when a specific unresolved checklist item
+needs it.
 
 Tie each investigation step to an unresolved caller requirement. Start at the
 named entrypoints and locate their definitions or call sites. Batch independent
