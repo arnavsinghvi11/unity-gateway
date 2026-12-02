@@ -313,6 +313,18 @@ def test_bundled_skill_advertises_and_delivers_only_its_available_owner_contract
         assert child.body == body
 
 
+def test_bundled_codex_skill_closes_only_running_children():
+    skill = (
+        Path(__file__).parents[1] / "skills/smart-router-orchestrator/SKILL.codex.md"
+    ).read_text()
+
+    assert "native follow-up, message, and wait tools" in skill
+    assert "Close only a child that is still\nrunning and must be stopped" in skill
+    assert "a child whose result has returned needs no close call" in skill
+    assert "| Returned | Check requested coverage and decisive evidence. Accept supported conclusions and integrate the answer. |" in skill
+    assert "same turn" not in skill
+
+
 def test_json_adaptation_enforces_the_response_bound(monkeypatch):
     instance = runtime()
     prepared = instance.prepare_request(
