@@ -322,6 +322,17 @@ def test_bundled_codex_skill_closes_only_running_children():
     assert "native follow-up, message, and wait tools" in skill
 
 
+def test_bundled_codex_skill_pins_post_return_discipline():
+    skill = (
+        Path(__file__).parents[1] / "skills/smart-router-orchestrator/SKILL.codex.md"
+    ).read_text()
+
+    assert "do not repeat instruction or config discovery" in skill
+    assert "Re-open a\nchild-covered path only to check one specific claim you doubt" in skill
+    assert "name that claim\nbefore opening it" in skill
+    assert "each consequence it requested, is answered" in skill
+
+
 def test_json_adaptation_enforces_the_response_bound(monkeypatch):
     instance = runtime()
     prepared = instance.prepare_request(

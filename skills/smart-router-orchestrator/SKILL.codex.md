@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 
 ---
 
@@ -179,7 +179,7 @@ Use the owner's current state to choose the next action:
 | Owner state | Parent action |
 | --- | --- |
 | Running | Work on an independent deliverable or handle a concrete dependency. Otherwise wait for completion. |
-| Returned | Check requested coverage and decisive evidence. Accept supported conclusions and integrate the answer in the same turn, with no close call and no re-reads of accepted sources. |
+| Returned | Check requested coverage and decisive evidence. Accept supported conclusions and integrate the answer in the same turn, with no close call, no repeated instruction or config discovery, and no re-reads of accepted sources. |
 | Correction assigned | Send the missing claim, evidence to check, and completion condition together. That claim remains owned by the child until its amendment returns. |
 | Unavailable | Explicitly take over using retained evidence and record unresolved gaps. |
 
@@ -288,8 +288,15 @@ Keep explicitly required independent verification and substantive tests. Add ano
 reviewer only for a distinct risk or a requested independent check. Integrate accepted
 components without repeating their discovery or generating a second full draft.
 
+After a child returns, do not repeat instruction or config discovery (CLAUDE.md,
+AGENTS.md, .cursor) that the child already performed in this session. Re-open a
+child-covered path only to check one specific claim you doubt, and name that claim
+before opening it; otherwise integrate and answer in the same turn.
+
 Before delivery, check the assembled answer against the complete caller request
-and every accepted handoff. Correct missing or conflicting components with their
+and every accepted handoff. Confirm that each point the caller asked for, including
+each consequence it requested, is answered; an omitted consequence is a gap to fix
+before delivery. Correct missing or conflicting components with their
 owners. If a component cannot be completed, state the exact gap and explicit
 partial status; do not imply that the latest returned component completes the task.
 For an empty or unrelated result, clarify once with the same child and verify the
