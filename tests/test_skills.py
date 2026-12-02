@@ -179,3 +179,23 @@ def test_codex_discovery_completion_requires_coverage_and_validation(tmp_path, m
         "The child returns once every obligation is covered and required validation is complete, "
         "or a named blocker prevents completion" in instructions
     )
+
+
+def test_claude_orchestrator_brief_rules_survive_skill_edits():
+    source = Path(__file__).parents[1] / "skills"
+    entrypoint = skills.skill_entrypoint(
+        source / skills.SMART_ROUTER_ORCHESTRATOR_SKILL, "claude"
+    )
+    instructions = " ".join(entrypoint.read_text(encoding="utf-8").split())
+
+    assert "as the caller asked them" in instructions
+    assert (
+        "do not add per-item dimensions, checks, or documentation the caller did not request"
+        in instructions
+    )
+    assert "never repeat a search or re-read a file already read for the same question" in (
+        instructions
+    )
+    assert "stop investigating and deliver" in instructions
+    # The anti-thin guard must stay alongside the economy rule.
+    assert "Requested inventories still require full coverage" in instructions
