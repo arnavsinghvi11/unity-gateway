@@ -179,3 +179,25 @@ def test_codex_discovery_completion_requires_coverage_and_validation(tmp_path, m
         "The child returns once every obligation is covered and required validation is complete, "
         "or a named blocker prevents completion" in instructions
     )
+
+
+def test_claude_child_brief_is_fixed_shape_and_difficulty_silent(tmp_path, monkeypatch):
+    source = Path(__file__).parents[1] / "skills"
+    monkeypatch.setattr(skills, "_skills_source", lambda: source)
+
+    installed = skills.install_skill(skills.SMART_ROUTER_ORCHESTRATOR_SKILL, "claude", tmp_path)
+    workflow = installed.joinpath("SKILL.md").read_text()
+    brief = workflow.split("### Writing the child brief", 1)[1].split("###", 1)[0]
+
+    # The m8 router classifies only the brief text, so the brief shape is frozen:
+    # fixed section order, quoted goal, bounded length, and no difficulty or
+    # stakes framing for the child to pace against.
+    for marker in ("(1) one role line", "(2) the workspace path", "(3) the goal",
+                   "(4) a numbered list", "(5) one deliverable", "(6) constraints"):
+        assert marker in brief
+    assert "quote it" in brief
+    assert "under 40 lines" in brief
+    assert "return as soon as the deliverable list is met" in brief
+    assert "do not describe difficulty" in brief
+    assert "stakes" in brief
+    assert 'version: "1.5.2"' in workflow

@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.5.1"
+  version: "1.5.2"
 
 ---
 
@@ -94,6 +94,17 @@ not rediscover solved work. Repeat the existing no-recursive-teams and
 return-to-named-owner boundary in every child brief; inherited policy text is
 insufficient. Include role constraints and these research rules so
 they survive routing.
+
+### Writing the child brief
+
+Write every brief in the same fixed shape, in this order: (1) one role line;
+(2) the workspace path; (3) the goal, quoting the user's request in their words;
+(4) a numbered list of the specific questions or checks; (5) one deliverable
+list; (6) constraints (read-only, no subagents, cite path:line). Do not restate
+or summarize the request in different words — quote it. State what to report,
+not how hard it is: do not describe difficulty, stakes, precision, or how
+careful/thorough the child must be. Keep the brief under 40 lines, and tell the
+child to return as soon as the deliverable list is met.
 
 Tie each investigation step to an unresolved caller requirement. Start at the
 named entrypoints and locate their definitions or call sites. Batch independent
