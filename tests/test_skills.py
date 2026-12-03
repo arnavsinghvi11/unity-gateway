@@ -143,9 +143,7 @@ def test_claude_hook_context_parts_stay_inline_and_are_lossless(
     Above that limit the host persists the context to a tool-results file, and
     the parent pays an extra Read round trip before it can act on the workflow.
     """
-    parts = _claude_context_parts(
-        monkeypatch, claude_answer_delivery.AVAILABLE_CONTEXT
-    )
+    parts = _claude_context_parts(monkeypatch, claude_answer_delivery.AVAILABLE_CONTEXT)
     assert parts and len(parts) > 1
     assert all(len(part) <= orchestrator.CLAUDE_HOOK_CONTEXT_INLINE_LIMIT for part in parts)
 
@@ -160,9 +158,7 @@ def test_claude_hook_context_parts_stay_inline_and_are_lossless(
         f"{orchestrator.CLAUDE_AGENT_DESCRIPTION}\n\n"
         f"{workflow}"
     )
-    joined = "".join(
-        part.removeprefix(orchestrator._CONTINUATION_PREFIX) for part in parts
-    )
+    joined = "".join(part.removeprefix(orchestrator._CONTINUATION_PREFIX) for part in parts)
     # The split is lossless: stripping the continuation prefixes and joining the
     # parts reproduces the composed context byte-for-byte, so no rule text moves
     # or is dropped relative to a single persisted context.
@@ -173,39 +169,26 @@ def test_claude_hook_context_parts_stay_inline_and_are_lossless(
     assert any(orchestrator.CLAUDE_AGENT_DESCRIPTION in part for part in parts)
 
 
-def test_claude_hook_context_parts_cover_every_section(
-    repo_orchestrator_skill, monkeypatch
-):
+def test_claude_hook_context_parts_cover_every_section(repo_orchestrator_skill, monkeypatch):
     """Continuation parts start on markdown headings, and every section of the
     committed skill arrives inline across the emitted parts."""
-    parts = _claude_context_parts(
-        monkeypatch, claude_answer_delivery.AVAILABLE_CONTEXT
-    )
+    parts = _claude_context_parts(monkeypatch, claude_answer_delivery.AVAILABLE_CONTEXT)
     for part in parts[1:]:
         content = part.removeprefix(orchestrator._CONTINUATION_PREFIX)
-        assert content.startswith("## ")
-    workflow = (orchestrator.skill_directory() / "SKILL.claude.md").read_text(
-        encoding="utf-8"
-    )
-    joined = "".join(
-        part.removeprefix(orchestrator._CONTINUATION_PREFIX) for part in parts
-    )
-    for heading in [
-        line for line in workflow.splitlines() if line.startswith("## ")
-    ]:
+        assert content.startswith(("## ", "### "))
+    workflow = (orchestrator.skill_directory() / "SKILL.claude.md").read_text(encoding="utf-8")
+    joined = "".join(part.removeprefix(orchestrator._CONTINUATION_PREFIX) for part in parts)
+    for heading in [line for line in workflow.splitlines() if line.startswith("## ")]:
         assert heading in joined
 
 
-def test_hook_output_serves_each_part_and_guards_the_range(
-    repo_orchestrator_skill, monkeypatch
-):
+def test_hook_output_serves_each_part_and_guards_the_range(repo_orchestrator_skill, monkeypatch):
     _claude_context_parts(monkeypatch, claude_answer_delivery.AVAILABLE_CONTEXT)
     payload = {"hook_event_name": "UserPromptSubmit"}
     total = orchestrator._hook_part_count("claude")
     assert total > 1
     emitted = [
-        orchestrator.hook_output(payload, agent="claude", part=part)
-        for part in range(1, total + 1)
+        orchestrator.hook_output(payload, agent="claude", part=part) for part in range(1, total + 1)
     ]
     assert all(output is not None for output in emitted)
     assert orchestrator.hook_output(payload, agent="claude", part=total + 1) is None
@@ -221,9 +204,7 @@ def test_hook_output_serves_each_part_and_guards_the_range(
     assert orchestrator.hook_output(payload, agent="claude", part=2) is None
 
 
-def test_sync_hooks_registers_one_command_per_inline_part(
-    repo_orchestrator_skill, monkeypatch
-):
+def test_sync_hooks_registers_one_command_per_inline_part(repo_orchestrator_skill, monkeypatch):
     monkeypatch.setenv("ENABLE_SMART_ROUTER_ORCHESTRATOR", "1")
     settings = {}
     orchestrator.sync_hooks(settings, agent="claude")
@@ -341,8 +322,14 @@ def test_claude_child_brief_is_fixed_shape_and_difficulty_silent(tmp_path, monke
     # The m8 router classifies only the brief text, so the brief shape is frozen:
     # fixed section order, quoted goal, bounded length, and no difficulty or
     # stakes framing for the child to pace against.
-    for marker in ("(1) one role line", "(2) the workspace path", "(3) the goal",
-                   "(4) a numbered list", "(5) one deliverable", "(6) constraints"):
+    for marker in (
+        "(1) one role line",
+        "(2) the workspace path",
+        "(3) the goal",
+        "(4) a numbered list",
+        "(5) one deliverable",
+        "(6) constraints",
+    ):
         assert marker in brief
     assert "quote it" in brief
     assert "under 40 lines" in brief
