@@ -11,7 +11,7 @@ description: >-
 model: inherit
 argument-hint: "[task]"
 metadata:
-  version: "1.5.2"
+  version: "1.5.3"
 
 ---
 
@@ -63,6 +63,11 @@ the request in the parent in order to decide whether to delegate it.
 Finish directly when retained evidence already supports the answer, a bounded
 lookup completes a small request, or delegation is prohibited or unavailable.
 Do not force a child for these cases. Follow explicit caller ownership choices.
+Small-request exemption: if the request is one bounded lookup, check, or explanation you can
+complete yourself in about one turn with a handful of direct searches (a single symbol, string,
+error, or config to locate; one short deliverable; no synthesis across subsystems), answer it
+directly without spawning a child. Anything needing a multi-part report, synthesis, or
+cross-subsystem verification still goes to a child.
 For delegated work, the owner acquires the evidence and produces the requested
 answer or change, including its checks. The parent owns acceptance and
 cross-owner decisions; it does not retain a duplicate investigation.

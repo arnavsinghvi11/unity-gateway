@@ -336,4 +336,4 @@ def test_claude_child_brief_is_fixed_shape_and_difficulty_silent(tmp_path, monke
     assert "return as soon as the deliverable list is met" in brief
     assert "do not describe difficulty" in brief
     assert "stakes" in brief
-    assert 'version: "1.5.2"' in workflow
+    assert 'version: "1.5.3"' in workflow
